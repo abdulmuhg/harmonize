@@ -42,6 +42,9 @@ public class MigrationJob
 
     public void Start(int totalTracks)
     {
+        if (Status != MigrationStatus.Pending)
+            throw new InvalidOperationException($"Cannot start a job with status {Status}. Job must be Pending.");
+
         Status = MigrationStatus.InProgress;
         TotalTracks = totalTracks;
     }
@@ -60,6 +63,8 @@ public class MigrationJob
 
     public void Complete(string targetPlaylistId)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetPlaylistId);
+
         TargetPlaylistId = targetPlaylistId;
         Status = MigrationStatus.Completed;
         CompletedAt = DateTime.UtcNow;

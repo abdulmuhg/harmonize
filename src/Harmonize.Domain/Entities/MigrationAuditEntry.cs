@@ -21,6 +21,10 @@ public class MigrationAuditEntry
         Guid jobId, string sourceTitle, string sourceArtist,
         string matchedProviderId, MatchStrategy strategy, double score)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceTitle);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceArtist);
+        ArgumentException.ThrowIfNullOrWhiteSpace(matchedProviderId);
+
         return new MigrationAuditEntry
         {
             Id = Guid.NewGuid(),
@@ -38,6 +42,10 @@ public class MigrationAuditEntry
     public static MigrationAuditEntry ForFailure(
         Guid jobId, string sourceTitle, string sourceArtist, string reason)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceTitle);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceArtist);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
         return new MigrationAuditEntry
         {
             Id = Guid.NewGuid(),
