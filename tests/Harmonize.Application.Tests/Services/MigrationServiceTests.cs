@@ -7,7 +7,6 @@ using Harmonize.Domain.Entities;
 using Harmonize.Domain.Enums;
 using Harmonize.Domain.Interfaces;
 using Harmonize.Domain.ValueObjects;
-using Harmonize.Infrastructure.Providers;
 using MassTransit;
 using NSubstitute;
 
@@ -21,15 +20,14 @@ public class MigrationServiceTests
     private readonly IMigrationJobRepository _repo = Substitute.For<IMigrationJobRepository>();
     private readonly IBus _bus = Substitute.For<IBus>();
     private readonly ICacheService _cacheService = Substitute.For<ICacheService>();
-    private readonly ProviderFactory _factory;
+    private readonly IProviderFactory _providerFactory = Substitute.For<IProviderFactory>();
     private readonly MigrationService _sut;
 
     public MigrationServiceTests()
     {
         _sourceProvider.ProviderName.Returns("spotify");
         _targetProvider.ProviderName.Returns("youtube");
-        _factory = new ProviderFactory(new[] { _sourceProvider, _targetProvider });
-        _sut = new MigrationService(_factory, _matchEngine, _repo, _bus, _cacheService);
+        _sut = new MigrationService(_providerFactory, _matchEngine, _repo, _bus, _cacheService);
     }
 
     [Fact]
@@ -41,14 +39,16 @@ public class MigrationServiceTests
         playlist.AddTrack(track1);
         playlist.AddTrack(track2);
 
+        var request = new DryRunRequest("user1", "spotify", "youtube", "sp:pl1", "src_token", "tgt_token");
+        _providerFactory.GetProvider(request.SourceProvider).Returns(_sourceProvider);
+        _providerFactory.GetProvider(request.TargetProvider).Returns(_targetProvider);
+
         _sourceProvider.GetPlaylistWithTracksAsync("src_token", "sp:pl1", Arg.Any<CancellationToken>())
             .Returns(playlist);
 
         var matchedTrack = Track.Create("Song A", "Artist A", 199000, "yt:1", "youtube");
         _matchEngine.FindMatchAsync(Arg.Any<Track>(), _targetProvider, "tgt_token", Arg.Any<CancellationToken>())
             .Returns(new MatchResult(matchedTrack, MatchStrategy.FuzzyMetadata, 0.95, true));
-
-        var request = new DryRunRequest("user1", "spotify", "youtube", "sp:pl1", "src_token", "tgt_token");
         var report = await _sut.DryRunAsync(request);
 
         report.TotalTracks.Should().Be(2);
@@ -65,6 +65,10 @@ public class MigrationServiceTests
         playlist.AddTrack(track1);
         playlist.AddTrack(track2);
 
+        var request = new DryRunRequest("user1", "spotify", "youtube", "sp:pl2", "src_token", "tgt_token");
+        _providerFactory.GetProvider(request.SourceProvider).Returns(_sourceProvider);
+        _providerFactory.GetProvider(request.TargetProvider).Returns(_targetProvider);
+
         _sourceProvider.GetPlaylistWithTracksAsync("src_token", "sp:pl2", Arg.Any<CancellationToken>())
             .Returns(playlist);
 
@@ -73,8 +77,6 @@ public class MigrationServiceTests
             .Returns(new MatchResult(matched, MatchStrategy.FuzzyMetadata, 0.95, true));
         _matchEngine.FindMatchAsync(track2, _targetProvider, "tgt_token", Arg.Any<CancellationToken>())
             .Returns(new MatchResult(null, MatchStrategy.NoMatch, 0, false));
-
-        var request = new DryRunRequest("user1", "spotify", "youtube", "sp:pl2", "src_token", "tgt_token");
         var report = await _sut.DryRunAsync(request);
 
         report.TotalTracks.Should().Be(2);

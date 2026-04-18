@@ -1,6 +1,7 @@
 using Harmonize.Application.Interfaces;
 using Harmonize.Application.Messaging;
 using Harmonize.Domain.Entities;
+using Harmonize.Domain.Enums;
 using Harmonize.Domain.Interfaces;
 using MassTransit;
 using Microsoft.Extensions.Logging;
@@ -11,8 +12,11 @@ public class MigrationJobConsumer(
     IMigrationJobRepository jobRepository,
     IProviderFactory providerFactory,
     IMatchEngine matchEngine,
+    ICacheService cacheService,
     ILogger<MigrationJobConsumer> logger) : IConsumer<MigrationJobRequestedMessage>
 {
+    private const string LockKeyPrefix = "migration:lock:";
+
     public async Task Consume(ConsumeContext<MigrationJobRequestedMessage> context)
     {
         var msg = context.Message;
@@ -22,8 +26,15 @@ public class MigrationJobConsumer(
             throw new InvalidOperationException($"Migration job {msg.JobId} not found");
         }
 
+        if (job.Status == MigrationStatus.Failed || job.Status == MigrationStatus.Completed)
+        {
+            logger.LogWarning("Job {JobId} is already in terminal state {Status}, skipping", job.Id, job.Status);
+            return;
+        }
+
         var sourceProvider = providerFactory.GetProvider(msg.SourceProvider);
         var targetProvider = providerFactory.GetProvider(msg.TargetProvider);
+        var lockKey = $"{LockKeyPrefix}{msg.UserId}";
 
         try
         {
@@ -63,6 +74,10 @@ public class MigrationJobConsumer(
             job.Fail();
             await jobRepository.UpdateAsync(job, context.CancellationToken);
             throw;
+        }
+        finally
+        {
+            await cacheService.ReleaseLockAsync(lockKey, context.CancellationToken);
         }
     }
 }

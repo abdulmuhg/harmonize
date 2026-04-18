@@ -14,6 +14,9 @@ public class MigrationService(
     IBus bus,
     ICacheService cacheService) : IMigrationService
 {
+    private const string LockKeyPrefix = "migration:lock:";
+    private static readonly TimeSpan MigrationLockDuration = TimeSpan.FromMinutes(30);
+
     public async Task<DryRunReport> DryRunAsync(DryRunRequest request, CancellationToken ct = default)
     {
         var sourceProvider = providerFactory.GetProvider(request.SourceProvider);
@@ -40,17 +43,31 @@ public class MigrationService(
 
     public async Task<string> ExecuteMigrationAsync(ExecuteMigrationRequest request, CancellationToken ct = default)
     {
-        var lockKey = $"migration:lock:{request.UserId}";
-        bool acquired = await cacheService.AcquireLockAsync(lockKey, TimeSpan.FromMinutes(30), ct);
+        var lockKey = $"{LockKeyPrefix}{request.UserId}";
+        bool acquired = await cacheService.AcquireLockAsync(lockKey, MigrationLockDuration, ct);
         if (!acquired)
             throw new InvalidOperationException("A migration is already in progress for this user");
 
         var job = MigrationJob.Create(request.UserId, request.SourceProvider, request.TargetProvider, request.SourcePlaylistId);
         await jobRepository.AddAsync(job, ct);
-        await bus.Publish(new MigrationJobRequestedMessage(job.Id, request.UserId, request.SourceProvider, request.TargetProvider, request.SourcePlaylistId, request.SourceAccessToken, request.TargetAccessToken), ct);
+        try
+        {
+            await bus.Publish(new MigrationJobRequestedMessage(
+                job.Id, request.UserId, request.SourceProvider, request.TargetProvider,
+                request.SourcePlaylistId, request.SourceAccessToken, request.TargetAccessToken), ct);
+        }
+        catch
+        {
+            await cacheService.ReleaseLockAsync(lockKey, ct);
+            throw;
+        }
         return job.Id.ToString();
     }
 
     public Task<MigrationJob?> GetJobStatusAsync(string jobId, CancellationToken ct = default)
-        => jobRepository.GetByIdAsync(Guid.Parse(jobId), ct);
+    {
+        if (!Guid.TryParse(jobId, out var id))
+            return Task.FromResult<MigrationJob?>(null);
+        return jobRepository.GetByIdAsync(id, ct);
+    }
 }

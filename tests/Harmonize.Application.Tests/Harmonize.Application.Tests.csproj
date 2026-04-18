@@ -22,7 +22,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Harmonize.Application\Harmonize.Application.csproj" />
-    <ProjectReference Include="..\..\src\Harmonize.Infrastructure\Harmonize.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
