@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 namespace Harmonize.Infrastructure.Providers.Spotify;
 
 public record SpotifyPlaylistsResponse(
-    [property: JsonPropertyName("items")] List<SpotifyPlaylistItem> Items);
+    [property: JsonPropertyName("items")] List<SpotifyPlaylistItem> Items,
+    [property: JsonPropertyName("next")] string? Next);
 
 public record SpotifyPlaylistItem(
     [property: JsonPropertyName("id")] string Id,

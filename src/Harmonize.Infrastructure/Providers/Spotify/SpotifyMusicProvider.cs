@@ -12,12 +12,21 @@ public class SpotifyMusicProvider(HttpClient httpClient) : IMusicProvider
     public async Task<IReadOnlyList<Playlist>> GetPlaylistsAsync(string accessToken, CancellationToken ct = default)
     {
         SetAuthHeader(accessToken);
-        var response = await httpClient.GetFromJsonAsync<SpotifyPlaylistsResponse>(
-            "https://api.spotify.com/v1/me/playlists?limit=50", ct)
-            ?? throw new InvalidOperationException("Null response from Spotify playlists endpoint");
+        var playlists = new List<Playlist>();
+        string? nextUrl = "https://api.spotify.com/v1/me/playlists?limit=50";
 
-        return response.Items.Select(item =>
-            Playlist.Create(item.Name, item.Id, ProviderName, item.Owner.Id)).ToList();
+        while (nextUrl is not null)
+        {
+            var response = await httpClient.GetFromJsonAsync<SpotifyPlaylistsResponse>(nextUrl, ct)
+                ?? throw new InvalidOperationException("Null response from Spotify playlists endpoint");
+
+            playlists.AddRange(response.Items.Select(item =>
+                Playlist.Create(item.Name, item.Id, ProviderName, item.Owner.Id)));
+
+            nextUrl = response.Next;
+        }
+
+        return playlists;
     }
 
     public async Task<Playlist> GetPlaylistWithTracksAsync(string accessToken, string playlistId, CancellationToken ct = default)
