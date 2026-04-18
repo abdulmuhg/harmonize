@@ -30,7 +30,7 @@ public class IsrcMatchStrategyTests
     }
 
     [Fact]
-    public async Task TryMatchAsync_NoIsrc_ReturnsNoMatch()
+    public async Task TryMatchAsync_NoIsrc_ReturnsNoMatchWithoutCallingApi()
     {
         var source = Track.Create("Some Song", "Artist", 200000, "spotify:2", "spotify");
 
@@ -38,6 +38,7 @@ public class IsrcMatchStrategyTests
 
         result.IsMatch.Should().BeFalse();
         result.Strategy.Should().Be(MatchStrategy.NoMatch);
+        await _provider.DidNotReceive().SearchTrackAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

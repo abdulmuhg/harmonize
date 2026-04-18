@@ -68,4 +68,20 @@ public class FuzzyMetadataMatchStrategyTests
         result.IsMatch.Should().BeFalse();
         result.Strategy.Should().Be(MatchStrategy.NoMatch);
     }
+
+    [Fact]
+    public async Task TryMatchAsync_LowFuzzyScore_ReturnsNoMatch()
+    {
+        // "Hello World" vs "Completely Different" — combined score well below 0.7
+        var source = Track.Create("Hello World", "Artist A", 240000, "sp:5", "spotify");
+        var candidate = Track.Create("Completely Different", "Artist A", 241000, "yt:5", "youtube");
+
+        _provider.SearchTrackAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(candidate);
+
+        var result = await _sut.TryMatchAsync(source, _provider, "token");
+
+        result.IsMatch.Should().BeFalse();
+        result.Strategy.Should().Be(MatchStrategy.NoMatch);
+    }
 }
