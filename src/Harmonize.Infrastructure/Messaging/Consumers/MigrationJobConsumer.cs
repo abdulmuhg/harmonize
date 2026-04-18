@@ -1,7 +1,7 @@
+using Harmonize.Application.Interfaces;
+using Harmonize.Application.Messaging;
 using Harmonize.Domain.Entities;
 using Harmonize.Domain.Interfaces;
-using Harmonize.Infrastructure.Messaging.Messages;
-using Harmonize.Infrastructure.Providers;
 using MassTransit;
 using Microsoft.Extensions.Logging;
 
@@ -9,7 +9,7 @@ namespace Harmonize.Infrastructure.Messaging.Consumers;
 
 public class MigrationJobConsumer(
     IMigrationJobRepository jobRepository,
-    ProviderFactory providerFactory,
+    IProviderFactory providerFactory,
     IMatchEngine matchEngine,
     ILogger<MigrationJobConsumer> logger) : IConsumer<MigrationJobRequestedMessage>
 {
@@ -19,8 +19,7 @@ public class MigrationJobConsumer(
         var job = await jobRepository.GetByIdAsync(msg.JobId, context.CancellationToken);
         if (job is null)
         {
-            logger.LogWarning("Migration job {JobId} not found", msg.JobId);
-            return;
+            throw new InvalidOperationException($"Migration job {msg.JobId} not found");
         }
 
         var sourceProvider = providerFactory.GetProvider(msg.SourceProvider);

@@ -1,14 +1,18 @@
 using Harmonize.Application.DTOs;
 using Harmonize.Application.Interfaces;
+using Harmonize.Application.Messaging;
 using Harmonize.Domain.Entities;
 using Harmonize.Domain.Interfaces;
+using MassTransit;
 
 namespace Harmonize.Application.Services;
 
 public class MigrationService(
     IProviderFactory providerFactory,
     IMatchEngine matchEngine,
-    IMigrationJobRepository jobRepository) : IMigrationService
+    IMigrationJobRepository jobRepository,
+    IBus bus,
+    ICacheService cacheService) : IMigrationService
 {
     public async Task<DryRunReport> DryRunAsync(DryRunRequest request, CancellationToken ct = default)
     {
@@ -34,13 +38,19 @@ public class MigrationService(
             results);
     }
 
-    public async Task<MigrationJob> ExecuteAsync(ExecuteMigrationRequest request, CancellationToken ct = default)
+    public async Task<string> ExecuteMigrationAsync(ExecuteMigrationRequest request, CancellationToken ct = default)
     {
+        var lockKey = $"migration:lock:{request.UserId}";
+        bool acquired = await cacheService.AcquireLockAsync(lockKey, TimeSpan.FromMinutes(30), ct);
+        if (!acquired)
+            throw new InvalidOperationException("A migration is already in progress for this user");
+
         var job = MigrationJob.Create(request.UserId, request.SourceProvider, request.TargetProvider, request.SourcePlaylistId);
         await jobRepository.AddAsync(job, ct);
-        return job;
+        await bus.Publish(new MigrationJobRequestedMessage(job.Id, request.UserId, request.SourceProvider, request.TargetProvider, request.SourcePlaylistId, request.SourceAccessToken, request.TargetAccessToken), ct);
+        return job.Id.ToString();
     }
 
-    public Task<MigrationJob?> GetStatusAsync(Guid jobId, CancellationToken ct = default)
-        => jobRepository.GetByIdAsync(jobId, ct);
+    public Task<MigrationJob?> GetJobStatusAsync(string jobId, CancellationToken ct = default)
+        => jobRepository.GetByIdAsync(Guid.Parse(jobId), ct);
 }

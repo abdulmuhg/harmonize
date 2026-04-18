@@ -1,4 +1,4 @@
-namespace Harmonize.Infrastructure.Messaging.Messages;
+namespace Harmonize.Application.Messaging;
 
 public record MigrationJobRequestedMessage(
     Guid JobId,

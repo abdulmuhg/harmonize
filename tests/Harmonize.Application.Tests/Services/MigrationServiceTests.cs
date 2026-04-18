@@ -1,12 +1,14 @@
 using FluentAssertions;
 using Harmonize.Application.DTOs;
 using Harmonize.Application.Interfaces;
+using Harmonize.Application.Messaging;
 using Harmonize.Application.Services;
 using Harmonize.Domain.Entities;
 using Harmonize.Domain.Enums;
 using Harmonize.Domain.Interfaces;
 using Harmonize.Domain.ValueObjects;
 using Harmonize.Infrastructure.Providers;
+using MassTransit;
 using NSubstitute;
 
 namespace Harmonize.Application.Tests.Services;
@@ -17,6 +19,8 @@ public class MigrationServiceTests
     private readonly IMusicProvider _targetProvider = Substitute.For<IMusicProvider>();
     private readonly IMatchEngine _matchEngine = Substitute.For<IMatchEngine>();
     private readonly IMigrationJobRepository _repo = Substitute.For<IMigrationJobRepository>();
+    private readonly IBus _bus = Substitute.For<IBus>();
+    private readonly ICacheService _cacheService = Substitute.For<ICacheService>();
     private readonly ProviderFactory _factory;
     private readonly MigrationService _sut;
 
@@ -25,7 +29,7 @@ public class MigrationServiceTests
         _sourceProvider.ProviderName.Returns("spotify");
         _targetProvider.ProviderName.Returns("youtube");
         _factory = new ProviderFactory(new[] { _sourceProvider, _targetProvider });
-        _sut = new MigrationService(_factory, _matchEngine, _repo);
+        _sut = new MigrationService(_factory, _matchEngine, _repo, _bus, _cacheService);
     }
 
     [Fact]
@@ -78,35 +82,49 @@ public class MigrationServiceTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_CreatesJobAndPersistsIt()
+    public async Task ExecuteMigrationAsync_PublishesMessageAndReturnsJobId()
     {
         var request = new ExecuteMigrationRequest("user1", "spotify", "youtube", "sp:pl1", "src_token", "tgt_token");
+        _cacheService.AcquireLockAsync(Arg.Any<string>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+            .Returns(true);
 
-        var job = await _sut.ExecuteAsync(request);
+        var jobId = await _sut.ExecuteMigrationAsync(request);
 
-        job.Status.Should().Be(MigrationStatus.Pending);
-        job.UserId.Should().Be("user1");
+        jobId.Should().NotBeNullOrEmpty();
         await _repo.Received(1).AddAsync(Arg.Is<MigrationJob>(j => j.UserId == "user1"), Arg.Any<CancellationToken>());
+        await _bus.Received(1).Publish(Arg.Any<MigrationJobRequestedMessage>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task GetStatusAsync_ExistingJob_ReturnsJob()
+    public async Task ExecuteMigrationAsync_WhenLockNotAcquired_ThrowsInvalidOperation()
+    {
+        var request = new ExecuteMigrationRequest("user1", "spotify", "youtube", "sp:pl1", "src_token", "tgt_token");
+        _cacheService.AcquireLockAsync(Arg.Any<string>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        var act = async () => await _sut.ExecuteMigrationAsync(request, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task GetJobStatusAsync_ExistingJob_ReturnsJob()
     {
         var jobId = Guid.NewGuid();
         var job = MigrationJob.Create("user1", "spotify", "youtube", "sp:pl1");
         _repo.GetByIdAsync(jobId, Arg.Any<CancellationToken>()).Returns(job);
 
-        var result = await _sut.GetStatusAsync(jobId);
+        var result = await _sut.GetJobStatusAsync(jobId.ToString());
 
         result.Should().Be(job);
     }
 
     [Fact]
-    public async Task GetStatusAsync_NonExistentJob_ReturnsNull()
+    public async Task GetJobStatusAsync_NonExistentJob_ReturnsNull()
     {
         _repo.GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((MigrationJob?)null);
 
-        var result = await _sut.GetStatusAsync(Guid.NewGuid());
+        var result = await _sut.GetJobStatusAsync(Guid.NewGuid().ToString());
 
         result.Should().BeNull();
     }
