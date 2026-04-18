@@ -1,8 +1,9 @@
+using Harmonize.Application.Interfaces;
 using Harmonize.Domain.Interfaces;
 
 namespace Harmonize.Infrastructure.Providers;
 
-public class ProviderFactory(IEnumerable<IMusicProvider> providers)
+public class ProviderFactory(IEnumerable<IMusicProvider> providers) : IProviderFactory
 {
     private readonly Dictionary<string, IMusicProvider> _providers =
         providers.ToDictionary(p => p.ProviderName, StringComparer.OrdinalIgnoreCase);
