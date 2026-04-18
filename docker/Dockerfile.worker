@@ -1,0 +1,15 @@
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /app
+COPY Harmonize.sln .
+COPY src/Harmonize.Domain/Harmonize.Domain.csproj src/Harmonize.Domain/
+COPY src/Harmonize.Application/Harmonize.Application.csproj src/Harmonize.Application/
+COPY src/Harmonize.Infrastructure/Harmonize.Infrastructure.csproj src/Harmonize.Infrastructure/
+COPY src/Harmonize.Worker/Harmonize.Worker.csproj src/Harmonize.Worker/
+RUN dotnet restore src/Harmonize.Worker/Harmonize.Worker.csproj
+COPY . .
+RUN dotnet publish src/Harmonize.Worker/Harmonize.Worker.csproj -c Release -o /out --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+WORKDIR /app
+COPY --from=build /out .
+ENTRYPOINT ["dotnet", "Harmonize.Worker.dll"]
