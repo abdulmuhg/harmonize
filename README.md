@@ -1,5 +1,9 @@
 # Harmonize
 
+![CI](https://github.com/abdulmuhg/harmonize/actions/workflows/ci.yml/badge.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![.NET](https://img.shields.io/badge/.NET-9.0-blueviolet)](https://dotnet.microsoft.com/)
+
 A backend service that migrates music playlists between **Spotify** and **YouTube Music**. It uses a smart matching engine to find tracks on the target platform — first by ISRC code (exact match), then by fuzzy title/artist similarity with duration validation.
 
 ## How It Works
@@ -114,3 +118,11 @@ dotnet test
 | ISRC Exact | Both tracks have matching ISRC | 1.0 |
 | Fuzzy Metadata | Title similarity × 0.6 + artist similarity × 0.4 ≥ 0.7, duration within ±5s | 0.7–1.0 |
 | No Match | Neither strategy finds a result | 0.0 |
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
