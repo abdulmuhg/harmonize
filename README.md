@@ -16,6 +16,29 @@ A backend service that migrates music playlists between **Spotify** and **YouTub
    - Records success or failure per track in the audit log
 4. Poll `GET /api/sync/status/{id}` to check progress
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as Harmonize.Api
+    participant R as Redis
+    participant Q as RabbitMQ
+    participant W as Harmonize.Worker
+    participant P as Spotify / YouTube Music
+    participant D as PostgreSQL
+    C->>A: POST /api/sync/execute
+    A->>R: take per-user lock
+    A->>Q: publish migration job
+    A-->>C: 202 + job id
+    Q->>W: deliver job
+    loop each track
+        W->>P: search target by ISRC, then title and artist
+        W->>D: record match or failure
+    end
+    C->>A: GET /api/sync/status/{id}
+    A->>D: read progress
+    A-->>C: status
+```
+
 ## Architecture
 
 ```
