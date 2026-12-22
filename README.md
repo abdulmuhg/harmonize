@@ -16,6 +16,29 @@ A backend service that migrates music playlists between **Spotify** and **YouTub
    - Records success or failure per track in the audit log
 4. Poll `GET /api/sync/status/{id}` to check progress
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as Harmonize.Api
+    participant R as Redis
+    participant Q as RabbitMQ
+    participant W as Harmonize.Worker
+    participant P as Spotify / YouTube Music
+    participant D as PostgreSQL
+    C->>A: POST /api/sync/execute
+    A->>R: take per-user lock
+    A->>Q: publish migration job
+    A-->>C: 202 + job id
+    Q->>W: deliver job
+    loop each track
+        W->>P: search target by ISRC, then title and artist
+        W->>D: record match or failure
+    end
+    C->>A: GET /api/sync/status/{id}
+    A->>D: read progress
+    A-->>C: status
+```
+
 ## Architecture
 
 ```
@@ -39,27 +62,27 @@ Harmonize.Worker          ← Background worker (MassTransit consumer host)
 
 **1. Start infrastructure**
 
+Run this and every later step from the repository root:
+
 ```bash
-cd docker
-docker-compose up postgres redis rabbitmq -d
+docker compose -f docker/docker-compose.yml up -d postgres redis rabbitmq
 ```
 
 **2. Add credentials**
 
-Edit `src/Harmonize.Api/appsettings.json`:
+Copy the example settings for the API and the Worker. The copies are ignored by git, so your secrets stay on your machine:
 
-```json
-"Spotify": {
-  "ClientId": "your-client-id",
-  "ClientSecret": "your-client-secret",
-  "RedirectUri": "http://localhost:5000/api/auth/spotify/callback"
-},
-"YouTube": {
-  "ClientId": "your-client-id",
-  "ClientSecret": "your-client-secret",
-  "RedirectUri": "http://localhost:5000/api/auth/youtube/callback"
-}
+```bash
+cp src/Harmonize.Api/appsettings.Development.example.json src/Harmonize.Api/appsettings.Development.json
+cp src/Harmonize.Worker/appsettings.Development.example.json src/Harmonize.Worker/appsettings.Development.json
 ```
+
+Then put your Spotify and Google client ID and secret into `src/Harmonize.Api/appsettings.Development.json`. In both developer dashboards, register these redirect URIs:
+
+- `http://localhost:5190/api/auth/spotify/callback`
+- `http://localhost:5190/api/auth/youtube/callback`
+
+Keep `appsettings.json` free of real credentials: it is committed.
 
 **3. Apply database migrations**
 
@@ -73,7 +96,7 @@ dotnet ef database update --project src/Harmonize.Infrastructure --startup-proje
 dotnet run --project src/Harmonize.Api
 ```
 
-Open http://localhost:5000/swagger for interactive API docs.
+Open http://localhost:5190/swagger for interactive API docs.
 
 **5. Run the Worker** (separate terminal)
 
